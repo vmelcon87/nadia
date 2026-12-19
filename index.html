@@ -159,6 +159,16 @@ textarea{width:100%;font:inherit;background:var(--track);color:var(--ink);border
 .linkbtn{color:var(--muted);font-weight:600;text-decoration:underline;text-underline-offset:3px;justify-self:center;padding:6px}
 #toast{position:fixed;left:50%;bottom:calc(150px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:70;background:var(--ink);color:var(--bg);border-radius:16px;padding:10px 16px;font-weight:600;display:none;align-items:center;gap:14px;max-width:calc(100% - 32px);box-shadow:0 10px 30px rgba(0,0,0,.3)}
 #toast.show{display:flex}
+.photos{display:flex;flex-wrap:wrap;gap:10px}
+.ph{position:relative;width:76px;height:76px}
+.ph-img{width:100%;height:100%;border-radius:14px;overflow:hidden;background:var(--track)}
+.ph-img img{width:100%;height:100%;object-fit:cover;display:block}
+.ph-x{position:absolute;top:-6px;right:-6px;width:26px;height:26px;border-radius:50%;background:var(--ink);color:var(--bg);display:grid;place-items:center}
+.ph-x svg{width:14px;height:14px}
+.ph-add{width:76px;height:76px;border-radius:14px;border:2px dashed var(--line);display:grid;place-items:center;align-content:center;gap:2px;color:var(--muted);font-size:13px;font-weight:600;cursor:pointer}
+.ph-add svg{width:22px;height:22px}
+.pv{position:fixed;inset:0;z-index:90;background:rgba(0,0,0,.88);display:grid;place-items:center;padding:16px;cursor:zoom-out}
+.pv img{max-width:100%;max-height:100%;border-radius:12px;pointer-events:none}
 #toast button{font-weight:800;text-decoration:underline;color:inherit}
 .infwrap{padding:16px}
 .field-card,.rep-card,.bk-card{background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:16px}
@@ -248,10 +258,100 @@ function load(){
   try{
     localStorage.setItem(KEY+':t','1');localStorage.removeItem(KEY+':t');
     const r=localStorage.getItem(KEY);
-    if(r){const o=JSON.parse(r);if(o&&Array.isArray(o.events))store={events:o.events.filter(validEv),name:typeof o.name==='string'?o.name:''}}
+    if(r){const o=JSON.parse(r);if(o&&Array.isArray(o.events))store={events:o.events.filter(validEv),name:typeof o.name==='string'?o.name:'',
+      nameU:o.nameU||0,nameDirty:!!o.nameDirty,dirty:Array.isArray(o.dirty)?o.dirty:[],gone:o.gone&&typeof o.gone==='object'?o.gone:{}}}
   }catch(e){storageOk=false}
+  // Sync bookkeeping: u = last change time; dirty = ids not yet sent; gone = deletions not yet sent.
+  store.dirty=store.dirty||[];store.gone=store.gone||{};store.nameU=store.nameU||0;
+  store.events.forEach(e=>{if(!e.u){e.u=1;mark(e.id)}});
+  if(store.name&&!store.nameU){store.nameU=1;store.nameDirty=true}
 }
-function persist(){try{localStorage.setItem(KEY,JSON.stringify(store))}catch(e){storageOk=false}}
+function persist(){try{localStorage.setItem(KEY,JSON.stringify(store))}catch(e){storageOk=false}syncSoon()}
+function mark(id){if(!store.dirty.includes(id))store.dirty.push(id)}
+function upsertEv(ev){ev.u=Date.now();const i=store.events.findIndex(e=>e.id===ev.id);if(i<0)store.events.push(ev);else store.events[i]=ev;delete store.gone[ev.id];mark(ev.id)}
+function removeEv(id){store.events=store.events.filter(e=>e.id!==id);store.gone[id]=Date.now();mark(id)}
+
+/* ---------- fotos pendientes de subir (IndexedDB) ---------- */
+const PURL={};   // photo id -> local object URL, while the photo is on this phone
+const PDB={
+  db:null,
+  open(){return this.db||(this.db=new Promise((res,rej)=>{const r=indexedDB.open('nadia-photos',1);r.onupgradeneeded=()=>r.result.createObjectStore('p');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}))},
+  async run(mode,fn){const db=await this.open();return new Promise((res,rej)=>{const t=db.transaction('p',mode),r=fn(t.objectStore('p'));t.oncomplete=()=>res(r.result);t.onerror=()=>rej(t.error)})},
+  put(k,v){return this.run('readwrite',s=>s.put(v,k))},
+  get(k){return this.run('readonly',s=>s.get(k))},
+  del(k){return this.run('readwrite',s=>s.delete(k))},
+  keys(){return this.run('readonly',s=>s.getAllKeys())}
+};
+const photoSrc=id=>PURL[id]||'photos/'+id+'.jpg';
+async function shrinkPhoto(file){
+  const img=await createImageBitmap(file);
+  const k=Math.min(1,1600/Math.max(img.width,img.height)),c=document.createElement('canvas');
+  c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);
+  c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+  return new Promise((res,rej)=>c.toBlob(b=>b?res(b):rej(new Error('toBlob')),'image/jpeg',0.8));
+}
+
+/* ---------- sincronización con el servidor de casa ---------- */
+// Everything is saved on the phone first. When the server answers, pending changes go up and the
+// other phone's changes come down. For the same event, the most recent change wins.
+const SY={busy:false,again:false,state:'',srv:false,t:null};
+try{SY.srv=localStorage.getItem(KEY+':srv')==='1'}catch(e){}
+function syncSoon(){clearTimeout(SY.t);SY.t=setTimeout(sync,400)}
+async function sync(){
+  if(SY.busy){SY.again=true;return}
+  if(!/^https?:$/.test(location.protocol))return;
+  SY.busy=true;
+  try{
+    for(const k of await PDB.keys().catch(()=>[])){
+      const r=await fetch('api/photo/'+k,{method:'PUT',headers:{'Content-Type':'image/jpeg'},body:await PDB.get(k)});
+      if(r.status===404||r.status===405)throw 'nosrv';
+      if(!r.ok)throw 'err';
+      await PDB.del(k);
+    }
+    const sent={},body={events:store.dirty.map(id=>{
+      const e=store.events.find(x=>x.id===id)||(store.gone[id]?{id,u:store.gone[id],x:1}:null);
+      if(e)sent[id]=e.u;return e}).filter(Boolean)};
+    if(store.nameDirty){body.name=store.name;body.nameU=store.nameU}
+    const r=await fetch('api/sync',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),cache:'no-store'});
+    if(r.status===404||r.status===405)throw 'nosrv';
+    if(!r.ok)throw 'err';
+    const db=await r.json();
+    if(!db||!Array.isArray(db.events))throw 'err';
+    // Changes made while the request was in flight stay pending.
+    const curU=id=>{const e=store.events.find(x=>x.id===id);return e?e.u:store.gone[id]};
+    store.dirty=store.dirty.filter(id=>curU(id)!==sent[id]);
+    if(store.nameDirty&&body.nameU===store.nameU)store.nameDirty=false;
+    const pend=new Set(store.dirty),live=new Map(),gone={};
+    store.events.forEach(e=>{if(pend.has(e.id))live.set(e.id,e)});
+    Object.keys(store.gone).forEach(id=>{if(pend.has(id))gone[id]=store.gone[id]});
+    db.events.forEach(e=>{if(!pend.has(e.id)&&!e.x&&validEv(e))live.set(e.id,e)});
+    const before=JSON.stringify([store.events,store.name]);
+    store.events=[...live.values()];store.gone=gone;
+    if(!store.nameDirty){store.name=db.name||'';store.nameU=db.nameU||0}
+    try{localStorage.setItem(KEY,JSON.stringify(store));localStorage.setItem(KEY+':srv','1')}catch(e){storageOk=false}
+    SY.srv=true;SY.state=store.dirty.length||store.nameDirty?'pend':'ok';
+    if(before!==JSON.stringify([store.events,store.name])){
+      const a=document.activeElement;
+      if(!(a&&/^(INPUT|TEXTAREA)$/.test(a.tagName))){const y=window.scrollY;render();window.scrollTo(0,y)}
+      if(sh&&sh.mode==='list')closeSheet();
+    }
+  }catch(e){SY.state=e==='nosrv'?'':'off'}
+  finally{
+    SY.busy=false;paintSync();
+    if(SY.again){SY.again=false;syncSoon()}
+  }
+}
+function syncText(){
+  if(!SY.srv)return '';
+  if(SY.state==='off')return 'Sin conexión con casa. Se enviará al volver.';
+  if(SY.state==='pend'||store.dirty.length)return 'Pendiente de enviar.';
+  return SY.state==='ok'?'Sincronizado.':'';
+}
+function paintSync(){
+  const t=$('#sync-tag'),l=$('#sync-line');
+  if(t)t.textContent=SY.srv&&SY.state==='off'?' · sin conexión':'';
+  if(l)l.textContent=syncText();
+}
 const evsOn=(d,t)=>store.events.filter(e=>e.d===d&&(!t||e.type===t)).sort((a,b)=>a.m-b.m);
 const lastOf=t=>store.events.filter(e=>e.type===t).sort((a,b)=>a.d.localeCompare(b.d)||a.m-b.m).pop();
 
@@ -274,7 +374,7 @@ function dayNavHTML(){
   return '<div class="wrap"><div class="daynav">'+
    '<button class="arrow" type="button" data-act="day" data-v="-1" aria-label="Día anterior">'+ICON.left+'</button>'+
    '<button class="daylabel" type="button" data-act="today" aria-label="Ir a hoy"><div class="d1">'+esc(cap(fmt({weekday:'long'},S.day))+' '+parse(S.day).getDate())+'</div>'+
-   '<div class="d2">'+esc(fmt({month:'long',year:'numeric'},S.day))+(isT?' · hoy':'')+'</div></button>'+
+   '<div class="d2">'+esc(fmt({month:'long',year:'numeric'},S.day))+(isT?' · hoy':'')+'<span id="sync-tag">'+(SY.srv&&SY.state==='off'?' · sin conexión':'')+'</span></div></button>'+
    '<button class="arrow" type="button" data-act="day" data-v="1" aria-label="Día siguiente"'+(S.day>=today()?' disabled':'')+'>'+ICON.right+'</button></div>';
 }
 function topDay(){
@@ -511,7 +611,7 @@ function viewInforme(){
      '<div class="actions"><button class="btn" type="button" data-act="copy-report">Copiar como texto</button>'+
      (DL?'<button class="btn line" type="button" data-act="dl-report">Descargar .html</button>':'<span></span>')+'</div>'+
      '<div class="msg" id="rep-msg" role="status"></div><div id="rep-fallback"></div></div>';
-  h+='<div class="bk-card"><div class="sec-t">Copia de seguridad</div><p class="sec-p">Los registros viven solo en este dispositivo. Copia una de vez en cuando, o para pasarla a otro móvil.</p>'+
+  h+='<div class="bk-card"><div class="sec-t">Copia de seguridad</div><p class="sec-p">'+(SY.srv?'Los registros se guardan en este móvil y en el servidor de casa. <span id="sync-line">'+esc(syncText())+'</span>':'Los registros viven solo en este dispositivo. Copia una de vez en cuando, o para pasarla a otro móvil.')+'</p>'+
      '<div class="actions" style="margin-top:0"><button class="btn" type="button" data-act="bk-copy">Copiar copia</button><button class="btn line" type="button" data-act="bk-restore">Restaurar</button></div>'+
      '<label class="flabel" for="bk-box" style="margin-top:14px">Pega aquí una copia para restaurarla</label><textarea id="bk-box" rows="3" placeholder="Pega aquí la copia"></textarea><div class="msg" id="bk-msg" role="status"></div></div>';
   return h+'</div>';
@@ -588,6 +688,10 @@ function paintSheet(focus){
   }
   if(t==='pis')b+='<div class="field"><span class="flabel">Cantidad</span>'+seg(QTY,'qty',f.qty)+'</div>';
   b+='<div class="field"><label for="f-note">Nota</label><textarea id="f-note" rows="2" placeholder="Opcional">'+esc(f.note)+'</textarea></div>';
+  b+='<div class="field"><span class="flabel">Fotos</span><div class="photos">'+(f.ph||[]).map(id=>
+       '<span class="ph"><button class="ph-img" type="button" data-act="ph-view" data-v="'+esc(id)+'" aria-label="Ver foto"><img src="'+esc(photoSrc(id))+'" alt=""></button>'+
+       '<button class="ph-x" type="button" data-act="ph-del" data-v="'+esc(id)+'" aria-label="Quitar foto">'+ICON.x+'</button></span>').join('')+
+     '<label class="ph-add">'+ICON.plus+'<span>Foto</span><input type="file" accept="image/*" id="f-photo" hidden></label></div></div>';
   const isNew=sh.mode==='new';
   root.innerHTML='<div class="scrim"><div class="sheet t-'+t+'" role="dialog" aria-modal="true" aria-label="'+esc(isNew?NEW_TITLE[t]:EDIT_TITLE[t])+'" tabindex="-1"><div class="grab"></div>'+
     '<div class="sh-head"><i></i><div class="sh-title">'+esc(isNew?NEW_TITLE[t]:EDIT_TITLE[t])+'</div><button class="sh-x" type="button" data-act="close" aria-label="Cerrar">'+ICON.x+'</button></div>'+
@@ -607,17 +711,17 @@ function saveSheet(){
   if(t==='caca'){if(f.color)ev.color=f.color;if(f.cons)ev.cons=f.cons;if(f.qty)ev.qty=f.qty}
   if(t==='pis'&&f.qty)ev.qty=f.qty;
   if(f.note&&f.note.trim())ev.note=f.note.trim();
-  const i=store.events.findIndex(e=>e.id===ev.id);
-  const isNew=i<0;
-  if(isNew)store.events.push(ev);else store.events[i]=ev;
+  if(f.ph&&f.ph.length)ev.ph=f.ph.slice();
+  const isNew=!store.events.some(e=>e.id===ev.id);
+  upsertEv(ev);
   persist();
   S.day=ev.d;S.pop=Math.floor(ev.m/15);
   if(S.tab==='registro'&&S.type!==t)S.type=t;
   closeSheet();render();
-  toast((isNew?'Anotado':'Guardado')+' · '+hhmm(ev.m),isNew?()=>{store.events=store.events.filter(e=>e.id!==ev.id);persist();render()}:null);
+  toast((isNew?'Anotado':'Guardado')+' · '+hhmm(ev.m),isNew?()=>{removeEv(ev.id);persist();render()}:null);
 }
 function deleteSheet(){
-  const id=sh.f.id;store.events=store.events.filter(e=>e.id!==id);persist();closeSheet();render();toast('Eliminado');
+  const id=sh.f.id;removeEv(id);persist();closeSheet();render();toast('Eliminado');
 }
 let toastT=null;
 function toast(msg,undo){
@@ -642,7 +746,10 @@ function restoreBackup(){
   if(!list||!list.length){msg.textContent='La copia no contiene registros.';return}
   if(!restoreBackup.armed){restoreBackup.armed=true;msg.textContent='Esto sustituye lo que hay ahora ('+store.events.length+' registros) por '+list.length+' de la copia. Pulsa Restaurar otra vez para confirmar.';return}
   restoreBackup.armed=false;
-  store={events:list,name:typeof o.name==='string'?o.name:store.name};persist();render();
+  store.events.map(e=>e.id).forEach(removeEv);
+  list.forEach(upsertEv);
+  if(typeof o.name==='string'&&o.name!==store.name){store.name=o.name;store.nameU=Date.now();store.nameDirty=true}
+  persist();render();
   toast('Copia restaurada · '+list.length+' registros');
 }
 
@@ -677,6 +784,9 @@ document.addEventListener('click',e=>{
     case 'temp':sh.f.temp=Math.max(34,Math.min(43,Math.round(((Number(sh.f.temp)||37)+(+v))*10)/10));sh.err='';paintSheet();break;
     case 'temp-set':sh.f.temp=+v;sh.err='';paintSheet();break;
     case 'set':{const k=b.dataset.k;sh.f[k]=sh.f[k]===v?'':v;paintSheet();break}
+    case 'ph-del':sh.f.ph=(sh.f.ph||[]).filter(x=>x!==v);paintSheet();break;
+    case 'ph-view':{const d=document.createElement('div');d.className='pv';d.dataset.act='pv-close';d.innerHTML='<img src="'+esc(photoSrc(v))+'" alt="Foto">';document.body.appendChild(d);break}
+    case 'pv-close':b.remove();break;
     case 'undo':if(toast.undo){toast.undo();toast.undo=null;$('#toast').classList.remove('show')}break;
     case 'copy-report':copyText(reportText(S.ws),$('#rep-msg'),$('#rep-fallback'),'Informe copiado. Ya puedes pegarlo en un mensaje.');break;
     case 'dl-report':
@@ -696,8 +806,17 @@ document.addEventListener('input',e=>{
   else if(id==='f-temp'){const n=parseFloat(e.target.value.replace(',','.'));if(!isNaN(n))f.temp=n}
   else if(id==='f-note')f.note=e.target.value;
 });
-document.addEventListener('change',e=>{
-  if(e.target.id==='baby-name'){store.name=e.target.value;persist();const r=$('#report');if(r)r.innerHTML=reportHTML(S.ws)}
+document.addEventListener('change',async e=>{
+  if(e.target.id==='f-photo'&&sh&&e.target.files[0]){
+    const f=sh.f;
+    try{
+      const blob=await shrinkPhoto(e.target.files[0]),id=uid();
+      await PDB.put(id,blob);PURL[id]=URL.createObjectURL(blob);
+      f.ph=(f.ph||[]).concat(id);if(sh&&sh.f===f)paintSheet();
+    }catch(err){toast('No se pudo añadir la foto')}
+    return;
+  }
+  if(e.target.id==='baby-name'){store.name=e.target.value;store.nameU=Date.now();store.nameDirty=true;persist();const r=$('#report');if(r)r.innerHTML=reportHTML(S.ws)}
 });
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&sh)closeSheet()});
 
@@ -721,6 +840,10 @@ function start(d){
 if(!window.claude){DL={save:o=>new Promise(res=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([o.data],{type:'text/html'}));a.download=o.filename;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);res({status:'saved'})})}}
 if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 if(hot&&hot.ready)hot.ready(start);else start({});
+PDB.keys().then(ks=>Promise.all(ks.map(k=>PDB.get(k).then(b=>{if(b)PURL[k]=URL.createObjectURL(b)})))).catch(()=>{}).then(sync);
+addEventListener('online',sync);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')sync()});
+setInterval(()=>{if(document.visibilityState==='visible')sync()},30000);
 document.fonts&&document.fonts.ready.then(()=>{$('#app').style.setProperty('--top-h',$('#top').offsetHeight+'px')});
 </script>
 </body>

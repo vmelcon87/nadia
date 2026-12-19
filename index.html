@@ -175,6 +175,12 @@ input[type=time]:focus,input[type=time]:focus-visible,textarea:focus,textarea:fo
 .q,.opt{height:44px;padding:0 16px;border-radius:22px;border:1.5px solid var(--line);font-weight:600;background:var(--surface)}
 .q.sel,.opt.sel{background:var(--cat);border-color:var(--cat);color:var(--on)}
 .seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.drops{display:inline-flex;align-items:flex-end;gap:1px;line-height:0}
+.drops svg{width:15px;height:15px}
+.cell .drops svg{width:12px;height:12px}
+.seg .opt.dq{height:72px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:0 4px;font-size:14px;line-height:1.1}
+.opt.dq:not(.sel) .drops{color:var(--cat)}
+.opt.dq .drops svg{width:20px;height:20px}
 .seg .opt{border-radius:14px;padding:0 6px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sw{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 8px}
 .swb{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0;overflow-wrap:anywhere;text-align:center;font-size:13px;font-weight:600;padding:8px 2px;border-radius:14px;border:1.5px solid transparent}
@@ -268,9 +274,14 @@ const COLORS=[
 ];
 const CONS=[{id:'liquida',n:'Líquida'},{id:'pastosa',n:'Pastosa'},{id:'solida',n:'Sólida'}];
 const QTY=[{id:'poco',n:'Poco'},{id:'normal',n:'Normal'},{id:'mucho',n:'Mucho'}];
+// Los pis se miden en gotas: una, dos o tres.
+const PIS_QTY=[{id:'poco',n:'Poco pis',k:1},{id:'normal',n:'Normal',k:2},{id:'mucho',n:'Mucho pis',k:3}];
+const drops=k=>'<span class="drops" aria-hidden="true">'+ICON.drop.repeat(k)+'</span>';
+const pisDrops=id=>{const x=PIS_QTY.find(q=>q.id===id);return x?drops(x.k):''};
 const nameOf=(arr,id)=>(arr.find(x=>x.id===id)||{}).n||'';
 const colorOf=id=>COLORS.find(c=>c.id===id);
 const ICON={
+  drop:'<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.8c-.35 0-.66.18-.85.47C8.9 6.7 5.8 10.5 5.8 14.3a6.2 6.2 0 0012.4 0c0-3.8-3.1-7.6-5.35-11.03A1 1 0 0012 2.8z"/></svg>',
   moon:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.6A8.2 8.2 0 019.4 4a8.2 8.2 0 1010.6 10.6z"/></svg>',
   sun:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg>',
   check:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
@@ -417,7 +428,7 @@ let DL=null;      // capacidad de descargas, si existe
 function detail(e){
   if(e.type==='toma')return e.ml+' ml';
   if(e.type==='caca')return [nameOf(COLORS,e.color),nameOf(CONS,e.cons),nameOf(QTY,e.qty)].filter(Boolean).join(' · ');
-  if(e.type==='pis')return nameOf(QTY,e.qty);
+  if(e.type==='pis')return nameOf(PIS_QTY,e.qty);
   if(e.type==='fiebre')return fmtTemp(e.temp)+' °C';
   if(e.type==='sueno')return e.dur>0?hhmm(e.m)+' – '+hhmm((e.m+e.dur)%1440)+' · '+fmtDur(e.dur):'Durmiendo desde '+hhmm(e.m);
   return '';
@@ -480,6 +491,7 @@ function cellInner(list,t){
   if(t==='toma')m='<span>'+list.reduce((a,e)=>a+(e.ml||0),0)+'</span>';
   else if(t==='fiebre')m='<span>'+fmtTemp(Math.max.apply(null,list.map(e=>e.temp)))+'</span>';
   else if(t==='caca'){const c=colorOf(list[n-1].color);m=c?'<i class="dot" style="background:'+c.hex+'"></i>':ICON.check}
+  else if(t==='pis')m=pisDrops(list[n-1].qty)||ICON.check;
   else m=ICON.check;
   return m+(n>1?'<em class="cnt">'+n+'</em>':'');
 }
@@ -660,7 +672,7 @@ function reportHTML(ws){
   const pn=perDay(w,w.pis);
   h+='<section class="rp-sec" style="--cat:var(--c-pis)"><h3><i></i>Pises</h3>';
   if(!w.pis.length)h+='<p class="rp-empty">Sin pises anotados esta semana.</p>';
-  else h+='<div class="rp-stats"><div><b>'+w.pis.length+'</b><span>en la semana</span></div><div><b>'+fmt1(w.pis.length/dw)+'</b><span>al día</span></div><div><b>'+Math.max.apply(null,pn)+'</b><span>máximo en un día</span></div></div>'+bars(w,pn,'pis',v=>String(v))+'<div class="rp-cap">Cantidad</div>'+(tally(w.pis,'qty',QTY)||'<p class="rp-empty">Sin cantidades anotadas.</p>');
+  else h+='<div class="rp-stats"><div><b>'+w.pis.length+'</b><span>en la semana</span></div><div><b>'+fmt1(w.pis.length/dw)+'</b><span>al día</span></div><div><b>'+Math.max.apply(null,pn)+'</b><span>máximo en un día</span></div></div>'+bars(w,pn,'pis',v=>String(v))+'<div class="rp-cap">Cantidad</div>'+(tally(w.pis,'qty',PIS_QTY)||'<p class="rp-empty">Sin cantidades anotadas.</p>');
   h+='</section>';
   // Fiebre
   h+='<section class="rp-sec" style="--cat:var(--c-fiebre)"><h3><i></i>Fiebre</h3>';
@@ -711,7 +723,7 @@ function reportText(ws){
     L.push('Total: '+w.pis.length+' · media '+fmt1(w.pis.length/dw)+' al día');
     const pn=perDay(w,w.pis);w.days.forEach((d,i)=>{if(pn[i])L.push('- '+dayShort(d)+': '+pn[i])});
     const q={};w.pis.forEach(e=>{if(e.qty)q[e.qty]=(q[e.qty]||0)+1});
-    const qs=QTY.filter(x=>q[x.id]).map(x=>x.n+' '+q[x.id]).join(', ');if(qs)L.push('Cantidad: '+qs);
+    const qs=PIS_QTY.filter(x=>q[x.id]).map(x=>x.n+' '+q[x.id]).join(', ');if(qs)L.push('Cantidad: '+qs);
   }
   L.push('','FIEBRE');
   if(!w.fiebre.length)L.push('Sin lecturas.');
@@ -910,7 +922,7 @@ function paintSheetBody(focus){
     b+='<div class="field"><span class="flabel">Consistencia</span>'+seg(CONS,'cons',f.cons)+'</div>';
     b+='<div class="field"><span class="flabel">Cantidad</span>'+seg(QTY,'qty',f.qty)+'</div>';
   }
-  if(t==='pis')b+='<div class="field"><span class="flabel">Cantidad</span>'+seg(QTY,'qty',f.qty)+'</div>';
+  if(t==='pis')b+='<div class="field"><span class="flabel">Cantidad</span><div class="seg">'+PIS_QTY.map(x=>'<button class="opt dq'+(f.qty===x.id?' sel':'')+'" type="button" data-act="set" data-k="qty" data-v="'+x.id+'" aria-pressed="'+(f.qty===x.id)+'">'+drops(x.k)+'<span>'+x.n+'</span></button>').join('')+'</div></div>';
   b+='<div class="field"><label for="f-note">Nota</label><textarea id="f-note" rows="2" placeholder="Opcional">'+esc(f.note)+'</textarea></div>';
   if(t!=='sueno')b+='<div class="field"><span class="flabel">Fotos</span><div class="photos">'+(f.ph||[]).map(id=>
        '<span class="ph"><button class="ph-img" type="button" data-act="ph-view" data-v="'+esc(id)+'" aria-label="Ver foto"><img src="'+esc(photoSrc(id))+'" alt=""></button>'+

@@ -138,7 +138,8 @@ main{padding-bottom:178px}
 .empty{margin:24px 16px;padding:24px;text-align:center;color:var(--muted);border:1.5px dashed var(--line);border-radius:20px}
 </style>
 <style>
-.scrim{position:fixed;inset:0;background:rgba(8,12,26,.55);z-index:60;display:flex;align-items:flex-end;justify-content:center;animation:fade .18s}
+.sheet-open,.sheet-open body{overscroll-behavior:none}
+.scrim{position:fixed;overscroll-behavior:none;inset:0;background:rgba(8,12,26,.55);z-index:60;display:flex;align-items:flex-end;justify-content:center;animation:fade .18s}
 @keyframes fade{from{opacity:0}}
 .sheet{width:100%;max-width:560px;max-height:92dvh;display:flex;flex-direction:column;overflow:hidden;background:var(--surface);border-radius:26px 26px 0 0;animation:up .24s ease-out}
 .sh-body{flex:1 1 auto;min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:none;-webkit-overflow-scrolling:touch;padding:0 20px calc(20px + env(safe-area-inset-bottom))}
@@ -800,9 +801,23 @@ function openSheet(o){
 }
 const SHEET_EASE='cubic-bezier(.32,.72,0,1)';
 function grabBtn(){return '<button class="grab" type="button" data-act="grab" aria-label="'+(sh&&sh.full?'Reducir hoja':'Ampliar hoja')+'"><span></span></button>'}
+// Con la hoja abierta, el calendario de detrás no se mueve (en iPhone hay que fijar el body).
+function lockBg(){
+  if(lockBg.y!=null)return;
+  document.documentElement.classList.add('sheet-open');
+  lockBg.y=window.scrollY;
+  Object.assign(document.body.style,{position:'fixed',top:-lockBg.y+'px',left:'0',right:'0'});
+}
+function unlockBg(){
+  if(lockBg.y==null)return;
+  const y=lockBg.y;lockBg.y=null;
+  document.documentElement.classList.remove('sheet-open');
+  Object.assign(document.body.style,{position:'',top:'',left:'',right:''});
+  window.scrollTo(0,y);
+}
 function closeSheet(){
   const root=$('#sheet-root'),sc=root.querySelector('.scrim'),s=sc&&sc.querySelector('.sheet');
-  sh=null;if(!sc)return;
+  sh=null;unlockBg();if(!sc)return;
   sc.classList.add('still','closing');s.classList.add('still');
   s.style.transition='transform .3s '+SHEET_EASE;s.style.transform='translateY(100%)';
   setTimeout(()=>sc.remove(),300);
@@ -858,7 +873,21 @@ document.addEventListener('touchstart',e=>{
   if(!e.target.closest('.grab'))return;
   dragStart(e.touches[0].clientY,s);
 },{passive:true});
-document.addEventListener('touchmove',e=>{if(drag&&dragMove(e.touches[0].clientY))e.preventDefault()},{passive:false});
+document.addEventListener('touchmove',e=>{
+  if(drag){if(dragMove(e.touches[0].clientY))e.preventDefault();return}
+  if(!sh||!e.target.closest('#sheet-root'))return;
+  // Fuera de la zona con scroll de la hoja (fondo oscuro, pastilla) no se desplaza nada.
+  const b=e.target.closest('.sh-body');
+  if(!b){e.preventDefault();return}
+  // Dentro de la hoja: si ya está arriba (o abajo) del todo, el gesto no pasa a la página,
+  // así Safari no hace «tirar para recargar» ni mueve el fondo.
+  if(e.target.closest('textarea'))return;
+  const y=e.touches[0].clientY,dy=y-(touchY==null?y:touchY);touchY=y;
+  const top=b.scrollTop<=0,bottom=b.scrollTop+b.clientHeight>=b.scrollHeight-1;
+  if((dy>0&&top)||(dy<0&&bottom))e.preventDefault();
+},{passive:false});
+let touchY=null;
+document.addEventListener('touchstart',e=>{touchY=e.touches[0].clientY},{passive:true,capture:true});
 document.addEventListener('touchend',()=>{if(drag)swallowNextClick(dragEnd())});
 document.addEventListener('touchcancel',()=>{if(drag)dragEnd()});
 document.addEventListener('pointerdown',e=>{
@@ -881,7 +910,8 @@ function seg(arr,key,cur){return '<div class="seg">'+arr.map(x=>'<button class="
 function paintSheet(focus){
   const prev=$('#sheet-root .sh-body'),st=prev?prev.scrollTop:0;
   paintSheetBody(focus);
-  const s=$('#sheet-root .sheet');if(!s)return;
+  const s=$('#sheet-root .sheet');if(!s){unlockBg();return}
+  lockBg();
   if(sh.full)s.classList.add('full');
   if(!focus){s.classList.add('still');s.parentElement.classList.add('still');s.querySelector('.sh-body').scrollTop=st}
 }

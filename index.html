@@ -121,31 +121,44 @@ main{padding-bottom:178px}
 <style>
 .scrim{position:fixed;inset:0;background:rgba(8,12,26,.55);z-index:60;display:flex;align-items:flex-end;justify-content:center;animation:fade .18s}
 @keyframes fade{from{opacity:0}}
-.sheet{width:100%;max-width:560px;max-height:92dvh;overflow:auto;background:var(--surface);border-radius:26px 26px 0 0;padding:8px 20px calc(20px + env(safe-area-inset-bottom));animation:up .24s ease-out;overscroll-behavior:contain}
+.sheet{width:100%;max-width:560px;max-height:92dvh;display:flex;flex-direction:column;overflow:hidden;background:var(--surface);border-radius:26px 26px 0 0;animation:up .24s ease-out}
+.sh-body{flex:1 1 auto;min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:none;-webkit-overflow-scrolling:touch;padding:0 20px calc(20px + env(safe-area-inset-bottom))}
 @keyframes up{from{transform:translateY(40px);opacity:.4}}
-.grab{width:42px;height:5px;border-radius:3px;background:var(--line);margin:4px auto 12px}
+.grab{display:grid;place-items:center;flex:none;width:100%;height:36px;touch-action:none;cursor:grab}
+.grab span{width:36px;height:5px;border-radius:3px;background:var(--line);display:block}
+.grab:focus-visible{outline:none}.grab:focus-visible span{background:var(--cat)}
+.sheet.full{height:100%;max-height:none;border-radius:0;transition:border-radius .2s}
+.sheet.full .grab{height:calc(36px + env(safe-area-inset-top));padding-top:env(safe-area-inset-top)}
+.scrim.still,.sheet.still{animation:none}
+.scrim.closing{pointer-events:none;background:rgba(8,12,26,0);transition:background-color .3s}
 .sh-head{display:flex;align-items:center;gap:10px;margin-bottom:6px}
 .sh-head i{width:14px;height:14px;border-radius:50%;background:var(--cat)}
 .sh-title{font:800 24px var(--display);flex:1}
-.sh-x{width:38px;height:38px;border-radius:50%;background:var(--track);display:grid;place-items:center}
+.sh-x{width:44px;height:44px;border-radius:50%;background:var(--track);display:grid;place-items:center}
 .sh-x svg{width:18px;height:18px}
 .sh-date{color:var(--muted);font-size:14px;margin-bottom:10px}
-.field{margin-top:16px}
+.field{margin-top:16px;min-width:0}
+input[type=time]::-webkit-date-and-time-value{text-align:left}
 .field>label,.flabel{display:block;font-size:13px;font-weight:700;color:var(--muted);letter-spacing:.04em;text-transform:uppercase;margin-bottom:8px}
-input[type=time]{font:800 38px var(--display);width:100%;background:var(--track);border:2px solid transparent;border-radius:16px;padding:8px 14px;color:var(--ink);font-variant-numeric:tabular-nums;min-height:64px}
-.stepper{display:grid;grid-template-columns:60px 1fr 60px;gap:10px;align-items:center}
+input[type=time]{-webkit-appearance:none;appearance:none;display:block;font:800 38px var(--display);width:100%;min-width:0;max-width:100%;text-align:left;background:var(--track);border:2px solid transparent;border-radius:16px;padding:8px 14px;color:var(--ink);font-variant-numeric:tabular-nums;min-height:64px}
+.stepper{display:grid;grid-template-columns:60px minmax(0,1fr) 60px;gap:10px;align-items:center}
 .step{height:60px;border-radius:18px;background:var(--track);font:700 30px var(--display);display:grid;place-items:center}
 .step:active{transform:scale(.95)}
-.val{display:flex;align-items:baseline;justify-content:center;gap:6px;background:var(--track);border-radius:18px;height:60px;padding:0 10px}
-.val input{font:800 34px var(--display);width:100%;min-width:0;text-align:right;background:none;border:0;color:var(--ink);font-variant-numeric:tabular-nums;padding:0}
-.val span{font:600 16px var(--text);color:var(--muted);flex:none;min-width:30px}
+.val{display:flex;align-items:center;justify-content:center;gap:4px;min-width:0;background:var(--track);border:2px solid transparent;border-radius:18px;height:60px;padding:0 12px;cursor:text;transition:border-color .15s}
+.val:focus-within{border-color:var(--cat)}
+.val input{font:800 34px/40px var(--display);height:40px;margin:0;align-self:center;field-sizing:content;width:4ch;min-width:2ch;max-width:100%;flex:0 1 auto;text-align:center;background:none;border:0;border-radius:0;color:var(--ink);font-variant-numeric:tabular-nums;padding:0;-webkit-appearance:none;appearance:none;-moz-appearance:textfield}
+.val input:focus,.val input:focus-visible{outline:none}
+.val input::-webkit-outer-spin-button,.val input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.val span{font:600 17px/1 var(--text);color:var(--muted);flex:none;position:relative;top:6px}
+@supports (field-sizing:content){.val input{width:auto}}
+input[type=time]:focus,input[type=time]:focus-visible,textarea:focus,textarea:focus-visible{outline:none;border-color:var(--cat)}
 .quick{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
-.q,.opt{height:42px;padding:0 16px;border-radius:21px;border:1.5px solid var(--line);font-weight:600;background:var(--surface)}
+.q,.opt{height:44px;padding:0 16px;border-radius:22px;border:1.5px solid var(--line);font-weight:600;background:var(--surface)}
 .q.sel,.opt.sel{background:var(--cat);border-color:var(--cat);color:var(--on)}
-.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-.seg .opt{border-radius:14px;padding:0 6px}
-.sw{display:grid;grid-template-columns:repeat(4,1fr);gap:10px 8px}
-.swb{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:13px;font-weight:600;padding:8px 2px;border-radius:14px;border:1.5px solid transparent}
+.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.seg .opt{border-radius:14px;padding:0 6px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sw{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 8px}
+.swb{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0;overflow-wrap:anywhere;text-align:center;font-size:13px;font-weight:600;padding:8px 2px;border-radius:14px;border:1.5px solid transparent}
 .swb span{width:34px;height:34px;border-radius:50%;border:2px solid color-mix(in srgb,#000 30%,transparent);display:block}
 .swb.sel{border-color:var(--ink);background:var(--track)}
 textarea{width:100%;font:inherit;background:var(--track);color:var(--ink);border:2px solid transparent;border-radius:14px;padding:12px 14px;resize:vertical;min-height:70px}
@@ -653,17 +666,95 @@ function openSheet(o){
   }
   paintSheet(true);
 }
-function closeSheet(){sh=null;$('#sheet-root').innerHTML=''}
+const SHEET_EASE='cubic-bezier(.32,.72,0,1)';
+function grabBtn(){return '<button class="grab" type="button" data-act="grab" aria-label="'+(sh&&sh.full?'Reducir hoja':'Ampliar hoja')+'"><span></span></button>'}
+function closeSheet(){
+  const root=$('#sheet-root'),sc=root.querySelector('.scrim'),s=sc&&sc.querySelector('.sheet');
+  sh=null;if(!sc)return;
+  sc.classList.add('still','closing');s.classList.add('still');
+  s.style.transition='transform .3s '+SHEET_EASE;s.style.transform='translateY(100%)';
+  setTimeout(()=>sc.remove(),300);
+}
+/* Alturas tipo iOS: compacta (según contenido) y completa. */
+function setDetent(full){
+  const s=$('#sheet-root .sheet');if(!s||!sh)return;
+  const from=s.getBoundingClientRect().height;
+  sh.full=full;s.classList.toggle('full',full);
+  s.style.transition='none';s.style.height='';
+  const to=s.getBoundingClientRect().height;
+  s.style.height=from+'px';s.offsetHeight;
+  s.style.transition='height .35s '+SHEET_EASE+',transform .35s '+SHEET_EASE;
+  s.style.height=to+'px';s.style.transform='';
+  const sc=s.parentElement;sc.style.backgroundColor='';
+  const g=s.querySelector('.grab');if(g)g.setAttribute('aria-label',full?'Reducir hoja':'Ampliar hoja');
+  clearTimeout(setDetent.t);setDetent.t=setTimeout(()=>{s.style.height='';s.style.transition=''},380);
+}
+/* Arrastre solo desde la pastilla: hacia arriba amplía, hacia abajo reduce o cierra. */
+let drag=null;
+function dragStart(y,s){
+  drag={y0:y,ly:y,lt:performance.now(),v:0,s:s,h:s.getBoundingClientRect().height,moved:false};
+  s.classList.add('full');drag.fullH=s.getBoundingClientRect().height;if(!sh.full)s.classList.remove('full');
+}
+function dragMove(y){
+  const d=drag,now=performance.now();
+  let dy=y-d.y0;if(Math.abs(dy)>4)d.moved=true;
+  if(now>d.lt){d.v=0.7*((y-d.ly)/(now-d.lt))+0.3*d.v;d.ly=y;d.lt=now}
+  const s=d.s;s.style.transition='none';
+  if(dy>=0){s.style.height='';s.style.transform='translateY('+dy+'px)';s.parentElement.style.backgroundColor='rgba(8,12,26,'+(0.55*Math.max(0,1-dy/d.h)).toFixed(3)+')'}
+  else if(!sh.full){s.style.transform='';const want=d.h-dy,over=Math.max(0,want-d.fullH);s.style.height=(Math.min(want,d.fullH)+over*0.15)+'px'}
+  else s.style.transform='translateY('+(dy*0.08)+'px)';
+  return true;
+}
+function dragEnd(){
+  const d=drag;drag=null;if(!d||!sh)return d&&d.moved;
+  const s=d.s,dy=d.ly-d.y0,v=d.v;
+  if(dy<0){setDetent(!sh.full?(-dy>50||v<-0.35):true);return d.moved}
+  if(sh.full){
+    if(dy>d.h*0.55||v>1.1)closeSheet();
+    else if(dy>60||v>0.35)setDetent(false);
+    else setDetent(true);
+  }else{
+    if(dy>d.h*0.3||v>0.5)closeSheet();
+    else setDetent(false);
+  }
+  return d.moved;
+}
+let dragSwallowClick=false;
+function swallowNextClick(m){dragSwallowClick=!!m;if(m)setTimeout(()=>{dragSwallowClick=false},350)}
+document.addEventListener('touchstart',e=>{
+  const s=e.target.closest('#sheet-root .sheet');if(!s||!sh||e.touches.length>1)return;
+  if(!e.target.closest('.grab'))return;
+  dragStart(e.touches[0].clientY,s);
+},{passive:true});
+document.addEventListener('touchmove',e=>{if(drag&&dragMove(e.touches[0].clientY))e.preventDefault()},{passive:false});
+document.addEventListener('touchend',()=>{if(drag)swallowNextClick(dragEnd())});
+document.addEventListener('touchcancel',()=>{if(drag)dragEnd()});
+document.addEventListener('pointerdown',e=>{
+  if(e.pointerType!=='mouse'||e.button!==0)return;
+  const s=e.target.closest('#sheet-root .sheet');if(!s||!sh)return;
+  if(!e.target.closest('.grab'))return;
+  dragStart(e.clientY,s);
+  const mv=ev=>dragMove(ev.clientY),up=()=>{removeEventListener('pointermove',mv);removeEventListener('pointerup',up);swallowNextClick(dragEnd())};
+  addEventListener('pointermove',mv);addEventListener('pointerup',up);
+});
+document.addEventListener('click',e=>{if(dragSwallowClick){dragSwallowClick=false;e.stopPropagation();e.preventDefault()}},true);
 function seg(arr,key,cur){return '<div class="seg">'+arr.map(x=>'<button class="opt'+(cur===x.id?' sel':'')+'" type="button" data-act="set" data-k="'+key+'" data-v="'+x.id+'" aria-pressed="'+(cur===x.id)+'">'+x.n+'</button>').join('')+'</div>'}
 function paintSheet(focus){
+  const prev=$('#sheet-root .sh-body'),st=prev?prev.scrollTop:0;
+  paintSheetBody(focus);
+  const s=$('#sheet-root .sheet');if(!s)return;
+  if(sh.full)s.classList.add('full');
+  if(!focus){s.classList.add('still');s.parentElement.classList.add('still');s.querySelector('.sh-body').scrollTop=st}
+}
+function paintSheetBody(focus){
   const root=$('#sheet-root');
   if(!sh){root.innerHTML='';return}
   if(sh.mode==='list'){
-    root.innerHTML='<div class="scrim"><div class="sheet t-'+sh.items[0].type+'" role="dialog" aria-modal="true" aria-label="Registros de la franja" tabindex="-1"><div class="grab"></div>'+
+    root.innerHTML='<div class="scrim"><div class="sheet t-'+sh.items[0].type+'" role="dialog" aria-modal="true" aria-label="Registros de la franja" tabindex="-1">'+grabBtn()+'<div class="sh-body">'+
       '<div class="sh-head"><i></i><div class="sh-title">'+hhmm(sh.slot*15)+' – '+hhmm(sh.slot*15+15)+'</div><button class="sh-x" type="button" data-act="close" aria-label="Cerrar">'+ICON.x+'</button></div>'+
       '<div class="sh-date">'+esc(cap(fmt({weekday:'long',day:'numeric',month:'long'},sh.d)))+'</div><ul class="tl" style="margin:0">'+
       sh.items.map(e=>'<li><button class="ev t-'+e.type+'" type="button" data-act="edit" data-id="'+esc(e.id)+'"><span class="tm">'+hhmm(e.m)+'</span><span><span class="tt"><i></i>'+esc(EDIT_TITLE[e.type])+'</span><span class="dd">'+esc(detail(e))+(e.note?(detail(e)?' · ':'')+esc(e.note):'')+'</span></span></button></li>').join('')+'</ul>'+
-      '<div class="sh-actions"><button class="btn primary" type="button" data-act="add-slot">Añadir otro</button></div></div></div>';
+      '<div class="sh-actions"><button class="btn primary" type="button" data-act="add-slot">Añadir otro</button></div></div></div></div>';
     if(focus)root.querySelector('.sheet').focus();
     return;
   }
@@ -671,13 +762,13 @@ function paintSheet(focus){
   b+='<div class="field"><label for="f-time">Hora</label><input id="f-time" type="time" step="60" value="'+hhmm(f.m)+'"></div>';
   if(t==='toma'){
     b+='<div class="field"><label for="f-ml">Cantidad</label><div class="stepper"><button class="step" type="button" data-act="ml" data-v="-10" aria-label="Menos 10 ml">−</button>'+
-       '<div class="val"><input id="f-ml" type="number" inputmode="numeric" min="0" max="999" value="'+esc(f.ml)+'"><span>ml</span></div>'+
+       '<label class="val"><input id="f-ml" type="number" inputmode="numeric" min="0" max="999" value="'+esc(f.ml)+'"><span>ml</span></label>'+
        '<button class="step" type="button" data-act="ml" data-v="10" aria-label="Más 10 ml">+</button></div><div class="quick">'+
        [60,90,120,150,180].map(v=>'<button class="q'+(f.ml===v?' sel':'')+'" type="button" data-act="ml-set" data-v="'+v+'">'+v+'</button>').join('')+'</div></div>';
   }
   if(t==='fiebre'){
     b+='<div class="field"><label for="f-temp">Temperatura</label><div class="stepper"><button class="step" type="button" data-act="temp" data-v="-0.1" aria-label="Menos 0,1 grados">−</button>'+
-       '<div class="val"><input id="f-temp" type="text" inputmode="decimal" value="'+fmtTemp(f.temp)+'"><span>°C</span></div>'+
+       '<label class="val"><input id="f-temp" type="text" inputmode="decimal" value="'+fmtTemp(f.temp)+'"><span>°C</span></label>'+
        '<button class="step" type="button" data-act="temp" data-v="0.1" aria-label="Más 0,1 grados">+</button></div><div class="quick">'+
        [36.5,37,37.5,38,38.5,39].map(v=>'<button class="q'+(Math.abs(f.temp-v)<0.001?' sel':'')+'" type="button" data-act="temp-set" data-v="'+v+'">'+fmtTemp(v)+'</button>').join('')+'</div></div>';
   }
@@ -693,13 +784,13 @@ function paintSheet(focus){
        '<button class="ph-x" type="button" data-act="ph-del" data-v="'+esc(id)+'" aria-label="Quitar foto">'+ICON.x+'</button></span>').join('')+
      '<label class="ph-add">'+ICON.plus+'<span>Foto</span><input type="file" accept="image/*" id="f-photo" hidden></label></div></div>';
   const isNew=sh.mode==='new';
-  root.innerHTML='<div class="scrim"><div class="sheet t-'+t+'" role="dialog" aria-modal="true" aria-label="'+esc(isNew?NEW_TITLE[t]:EDIT_TITLE[t])+'" tabindex="-1"><div class="grab"></div>'+
+  root.innerHTML='<div class="scrim"><div class="sheet t-'+t+'" role="dialog" aria-modal="true" aria-label="'+esc(isNew?NEW_TITLE[t]:EDIT_TITLE[t])+'" tabindex="-1">'+grabBtn()+'<div class="sh-body">'+
     '<div class="sh-head"><i></i><div class="sh-title">'+esc(isNew?NEW_TITLE[t]:EDIT_TITLE[t])+'</div><button class="sh-x" type="button" data-act="close" aria-label="Cerrar">'+ICON.x+'</button></div>'+
     '<div class="sh-date">'+esc(cap(fmt({weekday:'long',day:'numeric',month:'long'},sh.auto?today():f.d)))+'</div>'+b+
     '<div class="err" id="f-err" role="alert">'+esc(sh.err)+'</div>'+
     '<div class="sh-actions"><button class="btn primary" type="button" data-act="save">Guardar</button>'+
     (isNew?'':'<button class="btn danger'+(sh.armed?' armed':'')+'" type="button" data-act="del">'+(sh.armed?'Toca otra vez para eliminar':'Eliminar')+'</button><button class="linkbtn" type="button" data-act="add-same">Añadir otra a las '+hhmm(f.m)+'</button>')+
-    '</div></div></div>';
+    '</div></div></div></div>';
   if(focus)root.querySelector('.sheet').focus();
 }
 function saveSheet(){
@@ -777,6 +868,7 @@ document.addEventListener('click',e=>{
     case 'add-slot':openSheet({type:sh.items[0].type,d:sh.d,m:sh.slot*15});break;
     case 'add-same':openSheet({type:sh.f.type,d:sh.f.d,m:sh.f.m});break;
     case 'close':closeSheet();break;
+    case 'grab':setDetent(!sh.full);break;
     case 'save':saveSheet();break;
     case 'del':if(!sh.armed){sh.armed=true;paintSheet()}else deleteSheet();break;
     case 'ml':sh.f.ml=Math.max(0,Math.min(999,(Number(sh.f.ml)||0)+(+v)));sh.err='';paintSheet();break;
